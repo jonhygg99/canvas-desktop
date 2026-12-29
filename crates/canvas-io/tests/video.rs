@@ -90,7 +90,7 @@ fn has_audio(path: &std::path::Path) -> bool {
         ])
         .arg(path)
         .output()
-        .is_ok_and(|out| out.status.success() && !out.stdout.is_empty())
+        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("index="))
 }
 
 #[test]
@@ -119,6 +119,42 @@ fn rendered_composition_keeps_the_audio_track() {
     assert!(has_audio(&dst), "el render conserva la pista de audio");
     let (_, _, duration) = probe_video_size(&dst).unwrap();
     assert!((duration.unwrap() - 2.0).abs() < 0.5);
+}
+
+/// Clip mudo con pista de código de tiempo (`tmcd`), como muchos de stock: ffprobe
+/// responde con una línea en blanco al pedir su audio y antes contaba como sonido.
+#[test]
+fn a_silent_clip_with_a_timecode_track_is_rendered() {
+    let Some(ffmpeg) = ffmpeg_path() else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let plain = lavfi_source(dir.path(), "plain.mp4", "160x90", "2");
+    let source = dir.path().join("timecode.mp4");
+    let made = media_command(&ffmpeg)
+        .args(["-v", "error", "-i"])
+        .arg(&plain)
+        .args(["-c", "copy", "-timecode", "00:00:00:00"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert!(made.status.success());
+    let dst = dir.path().join("timecode-render.mp4");
+    export_video_composition(&VideoComposition {
+        src: source,
+        start_s: 0.0,
+        end_s: Some(1.0),
+        page_w: 320,
+        page_h: 180,
+        fg_x: 0,
+        fg_y: 0,
+        fg_w: 320,
+        fg_h: 180,
+        bg_blur: 0.0,
+        dst: dst.clone(),
+    })
+    .unwrap();
+    assert!(!has_audio(&dst));
 }
 
 #[test]

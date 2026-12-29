@@ -434,7 +434,8 @@ fn has_audio_stream(path: &Path) -> bool {
         ])
         .arg(path)
         .output()
-        .is_ok_and(|out| out.status.success() && !out.stdout.is_empty())
+        // ffprobe escribe una línea en blanco si hay grupos de pistas (código de tiempo `tmcd`).
+        .is_ok_and(|out| out.status.success() && !out.stdout.trim_ascii().is_empty())
 }
 
 /// Extrae un frame como `LoadedImage` vía `ffmpeg -ss t -i input -vframes 1 png pipe`.
